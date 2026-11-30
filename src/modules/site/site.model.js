@@ -27,6 +27,20 @@ const heroStatSchema = new mongoose.Schema(
   { _id: false },
 );
 
+// Speciality pages whose video the admin can replace (Settings → Speciality videos). `default` plays on
+// every speciality page without its own video; '' everywhere = the website's built-in video.
+// Must match SPECIALITY_VIDEO_PAGES in the website's features/site/specialityVideos.js.
+export const SPECIALITY_VIDEO_KEYS = [
+  'default',
+  'laparoscopic', 'roboticSurgery', 'cancer', 'hernia', 'orthopaedics', 'generalSurgery', 'gastrointestinal',
+  'physiotherapy', 'anaesthesia', 'plasticSurgery', 'urology', 'generalInternal', 'gynaecology',
+];
+
+const specialityVideosSchema = new mongoose.Schema(
+  Object.fromEntries(SPECIALITY_VIDEO_KEYS.map((key) => [key, { type: String, default: '' }])),
+  { _id: false },
+);
+
 // Home page "Advanced Surgical Procedures" cards. A card without an uploaded image shows the built-in
 // image named by `preset`. Must match BUILT_IN_PROCEDURES in the website's features/home/procedureCards.js.
 export const PROCEDURE_PRESETS = ['laparoscopic', 'robotic', 'general-surgery', 'orthopedic', 'gynaecology'];
@@ -73,6 +87,8 @@ const siteSettingSchema = new mongoose.Schema(
     heroVideo: { type: String, default: '' },
     // Home header stats bar. Empty = the website shows its built-in numbers.
     heroStats: { type: [heroStatSchema], default: [], validate: maxItems(MAX_HERO_STATS) },
+    // Video on each speciality page
+    specialityVideos: { type: specialityVideosSchema, default: () => ({}) },
     // Home page "Advanced Surgical Procedures" section
     procedures: { type: proceduresSchema, default: () => ({}) },
     // Top banner image of each inner page

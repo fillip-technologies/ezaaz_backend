@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as siteController from './site.controller.js';
-import { PAGE_BANNER_KEYS, VIDEO_KEYS } from './site.model.js';
+import { PAGE_BANNER_KEYS, SPECIALITY_VIDEO_KEYS, VIDEO_KEYS } from './site.model.js';
 import { MEDIA_FOLDER } from './site.service.js';
 import { protect } from '../../shared/middlewares/auth.js';
 import { imageUpload, videoUpload } from '../../shared/middlewares/upload.js';
@@ -22,17 +22,29 @@ function checkBannerKey(req, res, next) {
   next();
 }
 
+function checkSpecialityVideoKey(req, res, next) {
+  if (!SPECIALITY_VIDEO_KEYS.includes(req.params.key)) throw ApiError.notFound(`Unknown speciality page "${req.params.key}"`);
+  next();
+}
+
 // Website: which videos to play
 export const publicSiteRoutes = Router();
 publicSiteRoutes.get('/', siteController.getPublic);
 
-// Admin panel: Settings → Website videos / Home page stats / Page banners / Home procedures
+// Admin panel: Settings → Website videos / Speciality videos / Home page stats / Page banners / Home procedures
 export const adminSiteRoutes = Router();
 adminSiteRoutes.use(protect);
 adminSiteRoutes.get('/', siteController.get);
 adminSiteRoutes.post('/videos/:key', checkVideoKey, videoUpload(MEDIA_FOLDER, 'video', SITE_VIDEO_MAX_MB), siteController.uploadVideo);
 adminSiteRoutes.delete('/videos/:key', checkVideoKey, siteController.resetVideo);
 adminSiteRoutes.put('/hero-stats', siteController.updateHeroStats);
+adminSiteRoutes.post(
+  '/speciality-videos/:key',
+  checkSpecialityVideoKey,
+  videoUpload(MEDIA_FOLDER, 'video', SITE_VIDEO_MAX_MB),
+  siteController.uploadSpecialityVideo,
+);
+adminSiteRoutes.delete('/speciality-videos/:key', checkSpecialityVideoKey, siteController.resetSpecialityVideo);
 adminSiteRoutes.post('/banners/:key', checkBannerKey, imageUpload(MEDIA_FOLDER, 'image', PAGE_BANNER_MAX_MB), siteController.uploadPageBanner);
 adminSiteRoutes.delete('/banners/:key', checkBannerKey, siteController.resetPageBanner);
 adminSiteRoutes.put('/procedures', siteController.updateProcedures);

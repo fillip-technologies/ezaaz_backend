@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import SiteSetting, { PAGE_BANNER_KEYS } from './site.model.js';
+import SiteSetting, { PAGE_BANNER_KEYS, SPECIALITY_VIDEO_KEYS } from './site.model.js';
 import ApiError from '../../shared/utils/ApiError.js';
 import { cacheDel, cacheGet, cacheSet } from '../../config/cache.js';
 import { publicFileUrl, removeStoredFile } from '../../shared/middlewares/upload.js';
@@ -9,6 +9,7 @@ export const PUBLIC_SITE_KEY = 'site:public';
 
 const videoField = (key) => `${key}Video`;
 const bannerField = (key) => `pageBanners.${key}`;
+const specialityVideoField = (key) => `specialityVideos.${key}`;
 const getPath = (obj, dotted) => dotted.split('.').reduce((o, k) => o?.[k], obj);
 
 // The single settings document, created on first use
@@ -21,6 +22,7 @@ const toPublic = (s) => ({
   heroVideo: s.heroVideo,
   heroStats: s.heroStats.map(({ icon, value, label }) => ({ icon, value, label: { en: label.en, hi: label.hi } })),
   pageBanners: Object.fromEntries(PAGE_BANNER_KEYS.map((key) => [key, s.pageBanners?.[key] || ''])),
+  specialityVideos: Object.fromEntries(SPECIALITY_VIDEO_KEYS.map((key) => [key, s.specialityVideos?.[key] || ''])),
   procedures: {
     title: { en: s.procedures?.title?.en || '', hi: s.procedures?.title?.hi || '' },
     subtitle: { en: s.procedures?.subtitle?.en || '', hi: s.procedures?.subtitle?.hi || '' },
@@ -91,6 +93,17 @@ export function setPageBanner(key, file) {
 // Back to the page's built-in banner: the uploaded image is deleted
 export function resetPageBanner(key) {
   return swapMedia(bannerField(key), '');
+}
+
+// Replaces one speciality page's video (or the default for all of them); the previous upload is deleted
+export function setSpecialityVideo(key, file) {
+  if (!file) throw ApiError.badRequest('Choose a video to upload (field "video")');
+  return swapMedia(specialityVideoField(key), publicFileUrl(MEDIA_FOLDER, file.filename), file.filename);
+}
+
+// Back to the default / built-in video: the uploaded file is deleted
+export function resetSpecialityVideo(key) {
+  return swapMedia(specialityVideoField(key), '');
 }
 
 // Replaces the home header stats. [] = back to the website's built-in numbers.

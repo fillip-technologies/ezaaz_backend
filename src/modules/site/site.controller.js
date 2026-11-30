@@ -19,6 +19,14 @@ export async function resetVideo(req, res) {
   res.json({ success: true, data: await siteService.resetVideo(req.params.key) });
 }
 
+export async function uploadSpecialityVideo(req, res) {
+  res.json({ success: true, data: await siteService.setSpecialityVideo(req.params.key, req.file) });
+}
+
+export async function resetSpecialityVideo(req, res) {
+  res.json({ success: true, data: await siteService.resetSpecialityVideo(req.params.key) });
+}
+
 export async function updateHeroStats(req, res) {
   res.json({ success: true, data: await siteService.updateHeroStats(req.body ?? {}) });
 }
