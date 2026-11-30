@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as siteController from './site.controller.js';
-import { PAGE_BANNER_KEYS, SPECIALITY_VIDEO_KEYS, VIDEO_KEYS } from './site.model.js';
+import { PAGE_BANNER_KEYS, SPECIALITY_EQUIPMENT_KEYS, SPECIALITY_VIDEO_KEYS, VIDEO_KEYS } from './site.model.js';
 import { MEDIA_FOLDER } from './site.service.js';
 import { protect } from '../../shared/middlewares/auth.js';
 import { imageUpload, videoUpload } from '../../shared/middlewares/upload.js';
@@ -27,6 +27,11 @@ function checkSpecialityVideoKey(req, res, next) {
   next();
 }
 
+function checkSpecialityEquipmentKey(req, res, next) {
+  if (!SPECIALITY_EQUIPMENT_KEYS.includes(req.params.key)) throw ApiError.notFound(`Unknown speciality page "${req.params.key}"`);
+  next();
+}
+
 // Website: which videos to play
 export const publicSiteRoutes = Router();
 publicSiteRoutes.get('/', siteController.getPublic);
@@ -50,3 +55,15 @@ adminSiteRoutes.delete('/banners/:key', checkBannerKey, siteController.resetPage
 adminSiteRoutes.put('/procedures', siteController.updateProcedures);
 adminSiteRoutes.post('/procedures/cards/:cardId/image', imageUpload(MEDIA_FOLDER, 'image', PAGE_BANNER_MAX_MB), siteController.uploadProcedureImage);
 adminSiteRoutes.delete('/procedures/cards/:cardId/image', siteController.removeProcedureImage);
+adminSiteRoutes.put('/speciality-equipment/:key', checkSpecialityEquipmentKey, siteController.updateSpecialityEquipment);
+adminSiteRoutes.post(
+  '/speciality-equipment/:key/machines/:machineId/image',
+  checkSpecialityEquipmentKey,
+  imageUpload(MEDIA_FOLDER, 'image', PAGE_BANNER_MAX_MB),
+  siteController.uploadSpecialityEquipmentImage,
+);
+adminSiteRoutes.delete(
+  '/speciality-equipment/:key/machines/:machineId/image',
+  checkSpecialityEquipmentKey,
+  siteController.removeSpecialityEquipmentImage,
+);

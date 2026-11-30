@@ -51,3 +51,16 @@ export async function uploadProcedureImage(req, res) {
 export async function removeProcedureImage(req, res) {
   res.json({ success: true, data: await siteService.setProcedureImage(req.params.cardId, null) });
 }
+
+export async function updateSpecialityEquipment(req, res) {
+  res.json({ success: true, data: await siteService.updateSpecialityEquipment(req.params.key, req.body ?? {}) });
+}
+
+export async function uploadSpecialityEquipmentImage(req, res) {
+  if (!req.file) throw ApiError.badRequest('Choose an image to upload (field "image")');
+  res.json({ success: true, data: await siteService.setSpecialityEquipmentImage(req.params.key, req.params.machineId, req.file) });
+}
+
+export async function removeSpecialityEquipmentImage(req, res) {
+  res.json({ success: true, data: await siteService.setSpecialityEquipmentImage(req.params.key, req.params.machineId, null) });
+}

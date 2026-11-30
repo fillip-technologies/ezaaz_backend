@@ -41,6 +41,46 @@ const specialityVideosSchema = new mongoose.Schema(
   { _id: false },
 );
 
+// Speciality pages whose "Advanced Technology & Equipment We Use" section can be edited from
+// Settings → Speciality equipment. `default` holds shared machines for pages without their own.
+// Must match SPECIALITY_EQUIPMENT_KEYS in the website's features/site/specialityEquipment.js.
+export const SPECIALITY_EQUIPMENT_KEYS = [
+  'default',
+  'laparoscopic', 'roboticSurgery', 'cancer', 'hernia', 'orthopaedics', 'generalSurgery', 'gastrointestinal',
+  'anaesthesia', 'plasticSurgery', 'urology', 'generalInternal', 'gynaecology',
+];
+
+// Built-in photos a machine can show when no image is uploaded.
+// Must match EQUIPMENT_PRESET_IMAGES in the website's features/site/specialityEquipment.js.
+export const EQUIPMENT_PRESETS = ['ot-suite', 'c-arm', 'lap-tower', 'anesthesia', 'robotic-console', 'micro-surgery'];
+export const MAX_EQUIPMENT_MACHINES = 8;
+export const MAX_EQUIPMENT_SPECS = 8;
+
+const equipmentMachineSchema = new mongoose.Schema({
+  preset: { type: String, enum: ['', ...EQUIPMENT_PRESETS], default: '' },
+  image: { type: String, default: '' }, // set only through the machine image upload
+  tag: { type: localized(60, true), default: () => ({}) },
+  name: { type: localized(120, true), default: () => ({}) },
+  description: { type: localized(600), default: () => ({}) },
+  specs: { type: [localized(120, true)], default: [], validate: maxItems(MAX_EQUIPMENT_SPECS) },
+});
+
+// Empty heading / description = the page's built-in text; no machines = shared default / built-in machines
+const equipmentSectionSchema = new mongoose.Schema(
+  {
+    titlePrefix: { type: localized(100), default: () => ({}) },
+    titleHighlight: { type: localized(100), default: () => ({}) },
+    description: { type: localized(500), default: () => ({}) },
+    machines: { type: [equipmentMachineSchema], default: [], validate: maxItems(MAX_EQUIPMENT_MACHINES) },
+  },
+  { _id: false },
+);
+
+const specialityEquipmentSchema = new mongoose.Schema(
+  Object.fromEntries(SPECIALITY_EQUIPMENT_KEYS.map((key) => [key, { type: equipmentSectionSchema, default: () => ({}) }])),
+  { _id: false },
+);
+
 // Home page "Advanced Surgical Procedures" cards. A card without an uploaded image shows the built-in
 // image named by `preset`. Must match BUILT_IN_PROCEDURES in the website's features/home/procedureCards.js.
 export const PROCEDURE_PRESETS = ['laparoscopic', 'robotic', 'general-surgery', 'orthopedic', 'gynaecology'];
@@ -89,6 +129,8 @@ const siteSettingSchema = new mongoose.Schema(
     heroStats: { type: [heroStatSchema], default: [], validate: maxItems(MAX_HERO_STATS) },
     // Video on each speciality page
     specialityVideos: { type: specialityVideosSchema, default: () => ({}) },
+    // "Equipment We Use" section on each speciality page
+    specialityEquipment: { type: specialityEquipmentSchema, default: () => ({}) },
     // Home page "Advanced Surgical Procedures" section
     procedures: { type: proceduresSchema, default: () => ({}) },
     // Top banner image of each inner page

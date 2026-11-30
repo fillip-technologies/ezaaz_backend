@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import SiteSetting, { PAGE_BANNER_KEYS, SPECIALITY_VIDEO_KEYS } from './site.model.js';
+import SiteSetting, { PAGE_BANNER_KEYS, SPECIALITY_EQUIPMENT_KEYS, SPECIALITY_VIDEO_KEYS } from './site.model.js';
 import ApiError from '../../shared/utils/ApiError.js';
 import { cacheDel, cacheGet, cacheSet } from '../../config/cache.js';
 import { publicFileUrl, removeStoredFile } from '../../shared/middlewares/upload.js';
@@ -17,22 +17,46 @@ function getSettings() {
   return SiteSetting.findOneAndUpdate({}, {}, { upsert: true, new: true, setDefaultsOnInsert: true });
 }
 
+const loc = (field) => ({ en: field?.en || '', hi: field?.hi || '' });
+
 const toPublic = (s) => ({
   introVideo: s.introVideo,
   heroVideo: s.heroVideo,
-  heroStats: s.heroStats.map(({ icon, value, label }) => ({ icon, value, label: { en: label.en, hi: label.hi } })),
+  heroStats: s.heroStats.map(({ icon, value, label }) => ({ icon, value, label: loc(label) })),
   pageBanners: Object.fromEntries(PAGE_BANNER_KEYS.map((key) => [key, s.pageBanners?.[key] || ''])),
   specialityVideos: Object.fromEntries(SPECIALITY_VIDEO_KEYS.map((key) => [key, s.specialityVideos?.[key] || ''])),
+  specialityEquipment: Object.fromEntries(
+    SPECIALITY_EQUIPMENT_KEYS.map((key) => {
+      const sec = s.specialityEquipment?.[key];
+      return [
+        key,
+        {
+          titlePrefix: loc(sec?.titlePrefix),
+          titleHighlight: loc(sec?.titleHighlight),
+          description: loc(sec?.description),
+          machines: (sec?.machines || []).map((m) => ({
+            id: String(m._id),
+            preset: m.preset || '',
+            image: m.image || '',
+            tag: loc(m.tag),
+            name: loc(m.name),
+            description: loc(m.description),
+            specs: (m.specs || []).map(loc),
+          })),
+        },
+      ];
+    }),
+  ),
   procedures: {
-    title: { en: s.procedures?.title?.en || '', hi: s.procedures?.title?.hi || '' },
-    subtitle: { en: s.procedures?.subtitle?.en || '', hi: s.procedures?.subtitle?.hi || '' },
+    title: loc(s.procedures?.title),
+    subtitle: loc(s.procedures?.subtitle),
     cards: (s.procedures?.cards || []).map((c) => ({
       id: String(c._id),
       preset: c.preset,
       image: c.image,
-      title: { en: c.title.en, hi: c.title.hi },
-      subtitle: { en: c.subtitle?.en || '', hi: c.subtitle?.hi || '' },
-      description: { en: c.description?.en || '', hi: c.description?.hi || '' },
+      title: loc(c.title),
+      subtitle: loc(c.subtitle),
+      description: loc(c.description),
       href: c.href,
     })),
   },
@@ -149,23 +173,79 @@ export async function updateProcedures(body) {
   return settings;
 }
 
-// Sets (file) or clears (no file) one card's uploaded image; the image it replaces is deleted
-export async function setProcedureImage(cardId, file) {
+// Sets (file) or clears (no file) one subdocument item's uploaded image; the image it replaces is deleted
+async function swapListItemImage(listPath, itemId, file, notFoundMessage) {
   const value = file ? publicFileUrl(MEDIA_FOLDER, file.filename) : '';
   let before = null;
-  if (mongoose.isValidObjectId(cardId)) {
+  if (mongoose.isValidObjectId(itemId)) {
     before = await SiteSetting.findOneAndUpdate(
-      { 'procedures.cards._id': cardId },
-      { $set: { 'procedures.cards.$.image': value } },
-      { new: false, projection: { 'procedures.cards.$': 1 } },
+      { [`${listPath}._id`]: itemId },
+      { $set: { [`${listPath}.$.image`]: value } },
+      { new: false, projection: { [`${listPath}.$`]: 1 } },
     ).lean();
   }
   if (!before) {
     if (file) await removeStoredFile(MEDIA_FOLDER, file.filename);
-    throw ApiError.notFound('Card not found. Save the cards first, then add the image.');
+    throw ApiError.notFound(notFoundMessage);
   }
-  const previous = before.procedures.cards[0]?.image;
+  const previous = getPath(before, listPath)?.[0]?.image;
   if (previous && previous !== value) await removeStoredFile(MEDIA_FOLDER, previous);
   await cacheDel(PUBLIC_SITE_KEY);
   return getSettings();
+}
+
+// Sets (file) or clears (no file) one card's uploaded image; the image it replaces is deleted
+export function setProcedureImage(cardId, file) {
+  return swapListItemImage('procedures.cards', cardId, file, 'Card not found. Save the cards first, then add the image.');
+}
+
+/* ------------------ Speciality pages "Equipment We Use" section ------------------ */
+
+// Replaces one speciality key's heading and machines list. Kept machines keep their `_id` and uploaded
+// image; images of removed machines are deleted. Empty heading + [] = back to shared default / built-in.
+export async function updateSpecialityEquipment(key, body) {
+  if (!Array.isArray(body?.machines)) throw ApiError.badRequest('Send the machines as a list (field "machines")');
+  const settings = await getSettings();
+  const previous = settings.specialityEquipment?.[key]?.machines || [];
+  const byId = new Map(previous.map((m) => [String(m._id), m]));
+
+  const machines = body.machines.map((machine) => {
+    const existing = machine?._id && byId.get(String(machine._id));
+    const specs = Array.isArray(machine?.specs)
+      ? machine.specs.filter((s) => s?.en?.trim() || s?.hi?.trim())
+      : [];
+    return {
+      ...(existing && { _id: existing._id }),
+      preset: machine?.preset ?? '',
+      image: existing?.image || '',
+      tag: machine?.tag,
+      name: machine?.name,
+      description: machine?.description,
+      specs,
+    };
+  });
+
+  if (!settings.specialityEquipment) settings.specialityEquipment = {};
+  settings.specialityEquipment[key] = {
+    titlePrefix: body.titlePrefix ?? {},
+    titleHighlight: body.titleHighlight ?? {},
+    description: body.description ?? {},
+    machines,
+  };
+  await settings.save();
+
+  const kept = new Set(settings.specialityEquipment[key].machines.map((m) => String(m._id)));
+  await Promise.all(previous.filter((m) => !kept.has(String(m._id))).map((m) => removeStoredFile(MEDIA_FOLDER, m.image)));
+  await cacheDel(PUBLIC_SITE_KEY);
+  return settings;
+}
+
+// Sets (file) or clears (no file) one equipment machine's uploaded image; the replaced image is deleted
+export function setSpecialityEquipmentImage(key, machineId, file) {
+  return swapListItemImage(
+    `specialityEquipment.${key}.machines`,
+    machineId,
+    file,
+    'Machine not found. Save the equipment section first, then add the image.',
+  );
 }
