@@ -64,3 +64,16 @@ export async function uploadSpecialityEquipmentImage(req, res) {
 export async function removeSpecialityEquipmentImage(req, res) {
   res.json({ success: true, data: await siteService.setSpecialityEquipmentImage(req.params.key, req.params.machineId, null) });
 }
+
+export async function updateTestimonials(req, res) {
+  res.json({ success: true, data: await siteService.updateTestimonials(req.body ?? {}) });
+}
+
+export async function uploadTestimonialImage(req, res) {
+  if (!req.file) throw ApiError.badRequest('Choose a photo to upload (field "image")');
+  res.json({ success: true, data: await siteService.setTestimonialImage(req.params.storyId, req.file) });
+}
+
+export async function removeTestimonialImage(req, res) {
+  res.json({ success: true, data: await siteService.setTestimonialImage(req.params.storyId, null) });
+}

@@ -67,3 +67,6 @@ adminSiteRoutes.delete(
   checkSpecialityEquipmentKey,
   siteController.removeSpecialityEquipmentImage,
 );
+adminSiteRoutes.put('/testimonials', siteController.updateTestimonials);
+adminSiteRoutes.post('/testimonials/stories/:storyId/image', imageUpload(MEDIA_FOLDER, 'image', PAGE_BANNER_MAX_MB), siteController.uploadTestimonialImage);
+adminSiteRoutes.delete('/testimonials/stories/:storyId/image', siteController.removeTestimonialImage);

@@ -60,6 +60,21 @@ const toPublic = (s) => ({
       href: c.href,
     })),
   },
+  testimonials: {
+    title: loc(s.testimonials?.title),
+    subtitle: loc(s.testimonials?.subtitle),
+    stories: (s.testimonials?.stories || []).map((st) => ({
+      id: String(st._id),
+      image: st.image || '',
+      quote: loc(st.quote),
+      name: loc(st.name),
+      location: loc(st.location),
+      procedure: loc(st.procedure),
+      doctor: loc(st.doctor),
+      fullStory: loc(st.fullStory),
+      pages: Array.isArray(st.pages) ? st.pages : ['home'],
+    })),
+  },
 });
 
 /* ----------------------------- Public (website) ----------------------------- */
@@ -141,6 +156,19 @@ export async function updateHeroStats(body) {
   return settings;
 }
 
+const keepIdAndImage = (previous) => {
+  const byId = new Map(previous.map((item) => [String(item._id), item]));
+  return (incoming) => {
+    const existing = incoming?._id && byId.get(String(incoming._id));
+    return { ...(existing && { _id: existing._id }), image: existing?.image || '' };
+  };
+};
+
+async function removeDroppedImages(previous, saved) {
+  const kept = new Set(saved.map((item) => String(item._id)));
+  await Promise.all(previous.filter((item) => !kept.has(String(item._id))).map((item) => removeStoredFile(MEDIA_FOLDER, item.image)));
+}
+
 /* -------------------- Home page "Advanced Surgical Procedures" -------------------- */
 
 // Replaces the section's heading and cards. Cards keep their `_id` (and uploaded image) when it's sent
@@ -150,25 +178,20 @@ export async function updateProcedures(body) {
   if (!Array.isArray(body?.cards)) throw ApiError.badRequest('Send the cards as a list (field "cards")');
   const settings = await getSettings();
   const previous = settings.procedures?.cards || [];
-  const byId = new Map(previous.map((c) => [String(c._id), c]));
+  const base = keepIdAndImage(previous);
 
-  const cards = body.cards.map((card) => {
-    const existing = card?._id && byId.get(String(card._id));
-    return {
-      ...(existing && { _id: existing._id }),
-      preset: card?.preset ?? '',
-      image: existing?.image || '',
-      title: card?.title,
-      subtitle: card?.subtitle,
-      description: card?.description,
-      href: card?.href ?? '',
-    };
-  });
+  const cards = body.cards.map((card) => ({
+    ...base(card),
+    preset: card?.preset ?? '',
+    title: card?.title,
+    subtitle: card?.subtitle,
+    description: card?.description,
+    href: card?.href ?? '',
+  }));
   settings.procedures = { title: body.title ?? {}, subtitle: body.subtitle ?? {}, cards };
   await settings.save();
 
-  const kept = new Set(settings.procedures.cards.map((c) => String(c._id)));
-  await Promise.all(previous.filter((c) => !kept.has(String(c._id))).map((c) => removeStoredFile(MEDIA_FOLDER, c.image)));
+  await removeDroppedImages(previous, settings.procedures.cards);
   await cacheDel(PUBLIC_SITE_KEY);
   return settings;
 }
@@ -207,17 +230,15 @@ export async function updateSpecialityEquipment(key, body) {
   if (!Array.isArray(body?.machines)) throw ApiError.badRequest('Send the machines as a list (field "machines")');
   const settings = await getSettings();
   const previous = settings.specialityEquipment?.[key]?.machines || [];
-  const byId = new Map(previous.map((m) => [String(m._id), m]));
+  const base = keepIdAndImage(previous);
 
   const machines = body.machines.map((machine) => {
-    const existing = machine?._id && byId.get(String(machine._id));
     const specs = Array.isArray(machine?.specs)
       ? machine.specs.filter((s) => s?.en?.trim() || s?.hi?.trim())
       : [];
     return {
-      ...(existing && { _id: existing._id }),
+      ...base(machine),
       preset: machine?.preset ?? '',
-      image: existing?.image || '',
       tag: machine?.tag,
       name: machine?.name,
       description: machine?.description,
@@ -234,8 +255,7 @@ export async function updateSpecialityEquipment(key, body) {
   };
   await settings.save();
 
-  const kept = new Set(settings.specialityEquipment[key].machines.map((m) => String(m._id)));
-  await Promise.all(previous.filter((m) => !kept.has(String(m._id))).map((m) => removeStoredFile(MEDIA_FOLDER, m.image)));
+  await removeDroppedImages(previous, settings.specialityEquipment[key].machines);
   await cacheDel(PUBLIC_SITE_KEY);
   return settings;
 }
@@ -248,4 +268,38 @@ export function setSpecialityEquipmentImage(key, machineId, file) {
     file,
     'Machine not found. Save the equipment section first, then add the image.',
   );
+}
+
+/* ------------------------------- Patients' Stories ------------------------------- */
+
+// Replaces the section's heading and stories. Kept stories preserve their `_id` and uploaded photo;
+// photos of removed stories are deleted. { title: {}, subtitle: {}, stories: [] } = back to built-in.
+export async function updateTestimonials(body) {
+  if (!Array.isArray(body?.stories)) throw ApiError.badRequest('Send the stories as a list (field "stories")');
+  const settings = await getSettings();
+  const previous = settings.testimonials?.stories || [];
+  const base = keepIdAndImage(previous);
+
+  const stories = body.stories.map((story) => ({
+    ...base(story),
+    quote: story?.quote,
+    name: story?.name,
+    location: story?.location,
+    procedure: story?.procedure,
+    doctor: story?.doctor,
+    fullStory: story?.fullStory,
+    pages: Array.isArray(story?.pages) ? [...new Set(story.pages)] : ['home'],
+  }));
+
+  settings.testimonials = { title: body.title ?? {}, subtitle: body.subtitle ?? {}, stories };
+  await settings.save();
+
+  await removeDroppedImages(previous, settings.testimonials.stories);
+  await cacheDel(PUBLIC_SITE_KEY);
+  return settings;
+}
+
+// Sets (file) or clears (no file) one story's patient photo; the replaced photo is deleted
+export function setTestimonialImage(storyId, file) {
+  return swapListItemImage('testimonials.stories', storyId, file, 'Story not found. Save the stories first, then add the photo.');
 }

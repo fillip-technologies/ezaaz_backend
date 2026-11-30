@@ -118,6 +118,36 @@ const pageBannersSchema = new mongoose.Schema(
   { _id: false },
 );
 
+// Pages where "Patients' Stories" (TestimonialsSection) can appear.
+// Must match TESTIMONIAL_PAGES in the website's features/site/testimonialPages.js.
+export const TESTIMONIAL_PAGE_KEYS = [
+  'home',
+  'laparoscopic', 'roboticSurgery', 'cancer', 'hernia', 'orthopaedics', 'generalSurgery', 'gastrointestinal',
+  'anaesthesia', 'plasticSurgery', 'urology', 'generalInternal', 'gynaecology',
+];
+export const MAX_TESTIMONIALS = 20;
+
+const testimonialStorySchema = new mongoose.Schema({
+  image: { type: String, default: '' }, // set only through the story photo upload
+  quote: { type: localized(400, true), default: () => ({}) },
+  name: { type: localized(80, true), default: () => ({}) },
+  location: { type: localized(100), default: () => ({}) },
+  procedure: { type: localized(120), default: () => ({}) },
+  doctor: { type: localized(100), default: () => ({}) },
+  fullStory: { type: localized(1500), default: () => ({}) },
+  pages: { type: [{ type: String, enum: TESTIMONIAL_PAGE_KEYS }], default: ['home'] },
+});
+
+// Empty title / subtitle = the website's built-in heading; no stories = the built-in stories
+const testimonialsSchema = new mongoose.Schema(
+  {
+    title: { type: localized(120), default: () => ({}) },
+    subtitle: { type: localized(500), default: () => ({}) },
+    stories: { type: [testimonialStorySchema], default: [], validate: maxItems(MAX_TESTIMONIALS) },
+  },
+  { _id: false },
+);
+
 // One document holding site-wide settings
 const siteSettingSchema = new mongoose.Schema(
   {
@@ -133,6 +163,8 @@ const siteSettingSchema = new mongoose.Schema(
     specialityEquipment: { type: specialityEquipmentSchema, default: () => ({}) },
     // Home page "Advanced Surgical Procedures" section
     procedures: { type: proceduresSchema, default: () => ({}) },
+    // "Patients' Stories" section shared across Home and selected speciality pages
+    testimonials: { type: testimonialsSchema, default: () => ({}) },
     // Top banner image of each inner page
     pageBanners: { type: pageBannersSchema, default: () => ({}) },
   },
