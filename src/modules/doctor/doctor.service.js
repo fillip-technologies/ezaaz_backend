@@ -16,6 +16,9 @@ const WRITABLE_FIELDS = [
   'slug', 'name', 'gender', 'category', 'specialtyTags', 'regNo', 'degrees', 'specialty', 'subSpecialty',
   'department', 'experienceYears', 'languages', 'timing', 'hospital', 'bio', 'about',
   'specializations', 'education', 'schedule', 'schedulePlan', 'isActive', 'order',
+  // Profile page sections
+  'aliasSlugs', 'highlights', 'currentPosition', 'experienceList', 'awards', 'licensure', 'publications',
+  'contact', 'emergency', 'sectionTitles',
 ];
 
 function pickWritable(body) {
@@ -24,7 +27,26 @@ function pickWritable(body) {
     if (body[key] !== undefined) data[key] = body[key];
   }
   if (Array.isArray(data.specialtyTags)) data.specialtyTags = [...new Set(data.specialtyTags.map(String))];
+  if (Array.isArray(data.aliasSlugs)) {
+    data.aliasSlugs = [...new Set(data.aliasSlugs.map((s) => slugify(s)).filter(Boolean))];
+  }
   return data;
+}
+
+// An old profile URL can only point at one doctor, and never at another doctor's current slug
+async function checkAliasSlugs(slug, aliasSlugs, ignoreId) {
+  const aliases = (aliasSlugs || []).filter((a) => a !== slug);
+  const clash = await Doctor.findOne({
+    ...(ignoreId && { _id: { $ne: ignoreId } }),
+    $or: [{ slug: { $in: [slug, ...aliases] } }, { aliasSlugs: { $in: [slug, ...aliases] } }],
+  })
+    .select('slug aliasSlugs name')
+    .lean();
+  if (!clash) return aliases;
+  const taken = [slug, ...aliases].find((s) => s === clash.slug || clash.aliasSlugs?.includes(s));
+  throw new ApiError(409, 'Validation failed', [
+    { field: taken === slug ? 'slug' : 'aliasSlugs', message: `"${taken}" is already used by ${clash.name?.en || clash.slug}` },
+  ]);
 }
 
 // Keeps the slot-plan link honest: picking a plan without sending hours copies the plan's hours, and
@@ -67,7 +89,8 @@ export async function listPublicDoctors() {
 
 export async function getPublicDoctor(slug) {
   const { doctors, source } = await listPublicDoctors();
-  const doctor = doctors.find((d) => d.slug === String(slug).toLowerCase());
+  const wanted = String(slug).toLowerCase();
+  const doctor = doctors.find((d) => d.slug === wanted) || doctors.find((d) => d.aliasSlugs?.includes(wanted));
   if (!doctor) throw ApiError.notFound('Doctor not found');
   return { doctor, source };
 }
@@ -89,6 +112,7 @@ export async function createDoctor(body) {
   await resolveSchedulePlan(data, null);
   // Auto-generate the URL slug from the English name; a slug typed by the admin must be unique (409 otherwise)
   data.slug = data.slug ? slugify(data.slug) : await uniqueSlug(slugify(data.name?.en));
+  data.aliasSlugs = await checkAliasSlugs(data.slug, data.aliasSlugs, null);
   if (data.order === undefined) {
     const last = await Doctor.findOne().sort({ order: -1 }).select('order').lean();
     data.order = (last?.order ?? 0) + 1;
@@ -103,6 +127,9 @@ export async function updateDoctor(id, body) {
   const data = pickWritable(body);
   await resolveSchedulePlan(data, doctor);
   if (data.slug !== undefined) data.slug = slugify(data.slug) || doctor.slug;
+  if (data.slug !== undefined || data.aliasSlugs !== undefined) {
+    data.aliasSlugs = await checkAliasSlugs(data.slug ?? doctor.slug, data.aliasSlugs ?? doctor.aliasSlugs, doctor._id);
+  }
   doctor.set(data);
   await doctor.save();
   await invalidatePublicCache();

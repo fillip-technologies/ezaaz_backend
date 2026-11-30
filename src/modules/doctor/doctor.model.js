@@ -10,7 +10,90 @@ export const SPECIALTY_TAGS = [
   'orthopaedics', 'internal-medicine', 'gastrointestinal', 'plastic-surgery', 'physiotherapy', 'anaesthesia',
 ];
 
-export const TIME_PATTERN = [/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:mm time, e.g. 09:30'];
+// Hero badge pills on the profile page
+export const HIGHLIGHT_ICONS = ['award', 'graduation', 'shield', 'trophy', 'star', 'briefcase'];
+export const HIGHLIGHT_COLORS = ['amber', 'blue', 'emerald', 'pink', 'orange', 'purple'];
+
+// Profile sections whose heading the admin can override (empty = the website's default heading)
+export const PROFILE_SECTIONS = ['specializations', 'experience', 'education', 'licensure', 'awards', 'publications'];
+
+// Profile-section text is stored flat as `field` (English) + `fieldHi` (Hindi, optional; the website
+// falls back to English). `text('title', 200, true)` -> { title: required, titleHi: optional }.
+const str = (maxlength, required = false) => ({ type: String, trim: true, maxlength, required, ...(!required && { default: '' }) });
+const text = (name, maxlength, required = false) => ({ [name]: str(maxlength, required), [`${name}Hi`]: str(maxlength) });
+const subSchema = (fields) => new mongoose.Schema(fields, { _id: false });
+
+const highlightSchema = subSchema({
+  ...text('label', 120, true),
+  shortLabel: str(60), // shown on phones; falls back to `label`
+  icon: { type: String, enum: HIGHLIGHT_ICONS, default: 'award' },
+  color: { type: String, enum: HIGHLIGHT_COLORS, default: 'blue' },
+});
+
+const positionSchema = subSchema({
+  ...text('role', 200),
+  ...text('organization', 300),
+  ...text('period', 80),
+  ...text('chief', 120),
+});
+
+const educationSchema = subSchema({
+  degree: str(200, true),
+  degreeHi: str(200),
+  institution: str(200),
+  institutionHi: str(200),
+  ...text('period', 80),
+  ...text('details', 500),
+});
+
+const experienceSchema = subSchema({
+  ...text('role', 200, true),
+  ...text('organization', 300),
+  ...text('period', 80),
+  ...text('details', 500),
+});
+
+const awardSchema = subSchema({
+  ...text('title', 250, true),
+  ...text('organization', 300),
+  year: str(20),
+  badge: str(40),
+  ...text('description', 500),
+});
+
+const licensureSchema = subSchema({
+  ...text('name', 250, true),
+  ...text('authority', 300),
+  issued: str(60),
+  badge: str(40),
+});
+
+const publicationSchema = subSchema({
+  title: str(400, true),
+  journal: str(200),
+  year: str(20),
+  authors: str(400),
+  citation: str(400),
+  tag: str(60),
+  url: { type: String, trim: true, maxlength: 500, default: '', match: [/^$|^https?:\/\/\S+$/i, 'Use a full link starting with http:// or https://'] },
+});
+
+const contactSchema = subSchema({
+  phone: str(30),
+  email: { type: String, trim: true, lowercase: true, maxlength: 120, default: '', match: [/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address'] },
+  ...text('address', 300),
+});
+
+// Sidebar callout card (defaults to the hospital helpline text when empty)
+const calloutSchema = subSchema({
+  ...text('badge', 40),
+  ...text('heading', 120),
+  ...text('text', 400),
+});
+
+const sectionTitlesSchema = subSchema(Object.assign({}, ...PROFILE_SECTIONS.map((s) => text(s, 120))));
+
+export const TIME_PATTERN =[/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:mm time, e.g. 09:30'];
 export const toMinutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 // One OPD block on a weekday (0 = Sunday … 6 = Saturday). A day can have several, e.g. morning + evening.
@@ -88,19 +171,25 @@ const doctorSchema = new mongoose.Schema(
     bio: { type: localized(600), default: () => ({}) },
     about: { type: localized(6000), default: () => ({}) },
     specializations: { type: [localized(200, true)], default: [], validate: maxItems(30) },
-    education: {
-      type: [
-        new mongoose.Schema(
-          {
-            degree: { type: String, trim: true, required: true, maxlength: 200 },
-            institution: { type: String, trim: true, maxlength: 200, default: '' },
-          },
-          { _id: false },
-        ),
-      ],
+    // Older profile URLs (?id=<alias>) that should still open this doctor
+    aliasSlugs: {
+      type: [{ type: String, lowercase: true, trim: true, maxlength: 80, match: SLUG_PATTERN }],
       default: [],
-      validate: maxItems(20),
+      validate: maxItems(10),
     },
+
+    /* Profile page sections — each one is hidden on the website while empty */
+    highlights: { type: [highlightSchema], default: [], validate: maxItems(6) },
+    currentPosition: { type: positionSchema, default: () => ({}) },
+    education: { type: [educationSchema], default: [], validate: maxItems(20) },
+    experienceList: { type: [experienceSchema], default: [], validate: maxItems(30) },
+    awards: { type: [awardSchema], default: [], validate: maxItems(30) },
+    licensure: { type: [licensureSchema], default: [], validate: maxItems(30) },
+    publications: { type: [publicationSchema], default: [], validate: maxItems(100) },
+    contact: { type: contactSchema, default: () => ({}) },
+    emergency: { type: calloutSchema, default: () => ({}) },
+    sectionTitles: { type: sectionTitlesSchema, default: () => ({}) },
+
     schedule: { type: scheduleSchema, default: () => ({}) },
     // Slot plan the schedule came from. While `scheduleCustomized` is false, editing the plan updates this doctor too.
     schedulePlan: { type: mongoose.Schema.Types.ObjectId, ref: 'SlotPlan', default: null },
@@ -120,6 +209,7 @@ const doctorSchema = new mongoose.Schema(
 );
 
 doctorSchema.index({ isActive: 1, order: 1 });
+doctorSchema.index({ aliasSlugs: 1 });
 
 const Doctor = mongoose.model('Doctor', doctorSchema);
 

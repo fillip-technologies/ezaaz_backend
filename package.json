@@ -17,7 +17,8 @@
     "whatsapp:test": "node src/scripts/testWhatsApp.js",
     "whatsapp:webhook-test": "node src/scripts/testWebhook.js",
     "backfill:patients": "node src/scripts/backfillPatients.js",
-    "migrate:cloudinary": "node src/scripts/migrateToCloudinary.js"
+    "migrate:cloudinary": "node src/scripts/migrateToCloudinary.js",
+    "migrate:doctor-profiles": "node src/scripts/migrateDoctorProfiles.js"
   },
   "repository": {
     "type": "git",
