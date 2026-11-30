@@ -156,6 +156,8 @@ export async function updateHeroStats(body) {
   return settings;
 }
 
+const hasText = (value) => typeof value === 'string' && value.trim() !== '';
+
 const keepIdAndImage = (previous) => {
   const byId = new Map(previous.map((item) => [String(item._id), item]));
   return (incoming) => {
@@ -233,9 +235,8 @@ export async function updateSpecialityEquipment(key, body) {
   const base = keepIdAndImage(previous);
 
   const machines = body.machines.map((machine) => {
-    const specs = Array.isArray(machine?.specs)
-      ? machine.specs.filter((s) => s?.en?.trim() || s?.hi?.trim())
-      : [];
+    // Blank spec rows are dropped; anything else is left to the schema to validate
+    const specs = Array.isArray(machine?.specs) ? machine.specs.filter((s) => hasText(s?.en) || hasText(s?.hi)) : [];
     return {
       ...base(machine),
       preset: machine?.preset ?? '',
