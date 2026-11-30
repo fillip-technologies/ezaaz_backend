@@ -27,6 +27,37 @@ const heroStatSchema = new mongoose.Schema(
   { _id: false },
 );
 
+// Home page "Advanced Surgical Procedures" cards. A card without an uploaded image shows the built-in
+// image named by `preset`. Must match BUILT_IN_PROCEDURES in the website's features/home/procedureCards.js.
+export const PROCEDURE_PRESETS = ['laparoscopic', 'robotic', 'general-surgery', 'orthopedic', 'gynaecology'];
+export const MAX_PROCEDURE_CARDS = 9;
+
+const procedureCardSchema = new mongoose.Schema({
+  preset: { type: String, enum: ['', ...PROCEDURE_PRESETS], default: '' },
+  image: { type: String, default: '' }, // set only through the card image upload
+  title: { type: localized(80, true), default: () => ({}) },
+  subtitle: { type: localized(120), default: () => ({}) },
+  description: { type: localized(400), default: () => ({}) },
+  // Where the card leads: a website path (/speciality/hernia), a #section or a full link
+  href: {
+    type: String,
+    trim: true,
+    maxlength: 300,
+    default: '',
+    match: [/^$|^(\/(?!\/)|#|https?:\/\/)\S*$/i, 'Use a page path like /speciality/hernia, or a full https:// link'],
+  },
+});
+
+// Empty title / subtitle = the website's built-in heading; no cards = the built-in cards
+const proceduresSchema = new mongoose.Schema(
+  {
+    title: { type: localized(120), default: () => ({}) },
+    subtitle: { type: localized(400), default: () => ({}) },
+    cards: { type: [procedureCardSchema], default: [], validate: maxItems(MAX_PROCEDURE_CARDS) },
+  },
+  { _id: false },
+);
+
 // One image URL per page in PAGE_BANNER_KEYS
 const pageBannersSchema = new mongoose.Schema(
   Object.fromEntries(PAGE_BANNER_KEYS.map((key) => [key, { type: String, default: '' }])),
@@ -42,6 +73,8 @@ const siteSettingSchema = new mongoose.Schema(
     heroVideo: { type: String, default: '' },
     // Home header stats bar. Empty = the website shows its built-in numbers.
     heroStats: { type: [heroStatSchema], default: [], validate: maxItems(MAX_HERO_STATS) },
+    // Home page "Advanced Surgical Procedures" section
+    procedures: { type: proceduresSchema, default: () => ({}) },
     // Top banner image of each inner page
     pageBanners: { type: pageBannersSchema, default: () => ({}) },
   },

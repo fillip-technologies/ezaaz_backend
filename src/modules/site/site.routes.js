@@ -26,7 +26,7 @@ function checkBannerKey(req, res, next) {
 export const publicSiteRoutes = Router();
 publicSiteRoutes.get('/', siteController.getPublic);
 
-// Admin panel: Settings → Website videos / Home page stats / Page banners
+// Admin panel: Settings → Website videos / Home page stats / Page banners / Home procedures
 export const adminSiteRoutes = Router();
 adminSiteRoutes.use(protect);
 adminSiteRoutes.get('/', siteController.get);
@@ -35,3 +35,6 @@ adminSiteRoutes.delete('/videos/:key', checkVideoKey, siteController.resetVideo)
 adminSiteRoutes.put('/hero-stats', siteController.updateHeroStats);
 adminSiteRoutes.post('/banners/:key', checkBannerKey, imageUpload(MEDIA_FOLDER, 'image', PAGE_BANNER_MAX_MB), siteController.uploadPageBanner);
 adminSiteRoutes.delete('/banners/:key', checkBannerKey, siteController.resetPageBanner);
+adminSiteRoutes.put('/procedures', siteController.updateProcedures);
+adminSiteRoutes.post('/procedures/cards/:cardId/image', imageUpload(MEDIA_FOLDER, 'image', PAGE_BANNER_MAX_MB), siteController.uploadProcedureImage);
+adminSiteRoutes.delete('/procedures/cards/:cardId/image', siteController.removeProcedureImage);

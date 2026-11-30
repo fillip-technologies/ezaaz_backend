@@ -1,3 +1,4 @@
+import ApiError from '../../shared/utils/ApiError.js';
 import * as siteService from './site.service.js';
 
 export async function getPublic(req, res) {
@@ -28,4 +29,17 @@ export async function uploadPageBanner(req, res) {
 
 export async function resetPageBanner(req, res) {
   res.json({ success: true, data: await siteService.resetPageBanner(req.params.key) });
+}
+
+export async function updateProcedures(req, res) {
+  res.json({ success: true, data: await siteService.updateProcedures(req.body ?? {}) });
+}
+
+export async function uploadProcedureImage(req, res) {
+  if (!req.file) throw ApiError.badRequest('Choose an image to upload (field "image")');
+  res.json({ success: true, data: await siteService.setProcedureImage(req.params.cardId, req.file) });
+}
+
+export async function removeProcedureImage(req, res) {
+  res.json({ success: true, data: await siteService.setProcedureImage(req.params.cardId, null) });
 }
